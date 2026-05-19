@@ -1,0 +1,332 @@
+{
+  "name": "Screening CV- Uji BNSP",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "Convert from PDF",
+        "url": "=https://docs.google.com/uc?export=download&id={{ $json.id }}",
+        "advancedOptions": {}
+      },
+      "type": "n8n-nodes-pdfco.PDFco Api",
+      "typeVersion": 1,
+      "position": [
+        112,
+        -896
+      ],
+      "id": "149556f0-0e11-4caa-856b-c516f8efbe2d",
+      "name": "PDFco Api1",
+      "credentials": {
+        "pdfcoApi": {
+          "id": "AE6dX8ELifCv81zq",
+          "name": "PDF.co account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Anda adalah Penganalisis CV (ATS AI) profesional yang ahli dalam merekrut karyawan untuk posisi: Customer Service (CS) Team Lead.\n\nTugas Anda adalah menganalisis teks CV di bawah ini dan menghasilkan HANYA output JSON dengan struktur yang SAMA PERSIS seperti berikut:\n\n{\n  \"candidate_name\": \"\",\n  \"cs_keywords\": [],\n  \"leadership_keywords\": [],\n  \"category_match\": \"\",\n  \"tech_score_percent\": 0,\n  \"leadership_score_percent\": 0,\n  \"total_score_percent\": 0,\n  \"screening_status\": \"\",\n  \"summary_evaluation\": \"\"\n}\n\nAturan Wajib Pemrosesan (Harus Dipatuhi):\n1. OUTPUT HARUS HANYA BERUPA JSON VALID. JANGAN sertakan teks pengantar, JANGAN sertakan tanda backticks pembungkus (seperti ```json ... ```), dan jangan ada teks basa-basi di awal atau akhir output karena akan merusak sistem parser.\n2. \"candidate_name\": Ekstrak nama lengkap pelamar dari teks CV.\n3. \"cs_keywords\": Maksimal 10 istilah terkait pelayanan konsumen atau aplikasi pendukung (cth: \"komplain\", \"Zendesk\", \"CRM\", \"pelanggan\", \"handling\"). Jika tidak ada, biarkan array kosong [].\n4. \"leadership_keywords\": Maksimal 5 istilah terkait memimpin, supervisi, atau manajemen tim (cth: \"supervisor\", \"memimpin tim\", \"coaching\", \"penjadwalan\", \"SOP\"). Jika tidak ada, biarkan array kosong [].\n5. \"category_match\": Sebutkan spesialisasi kandidat (cth: \"Customer Operations\", \"Call Center Specialist\", atau \"General Administration\").\n6. \"tech_score_percent\": Berikan nilai angka (integer 0-60) untuk pemenuhan skill teknis/operasional Customer Service. Batas maksimal 60%.\n7. \"leadership_score_percent\": Berikan nilai angka (integer 0-40) untuk pengalaman leadership/supervisi/mentoring tim. Batas maksimal 40%.\n8. \"total_score_percent\": Jumlahkan \"tech_score_percent\" + \"leadership_score_percent\" (Hasil akhir harus berupa angka integer antara 0 - 100).\n9. \"screening_status\": Jika \"total_score_percent\" BERJUMLAH 70 ATAU LEBIH, tulis \"✅ LULUS SCREENING (PROCEED TO INTERVIEW)\". Jika DI BAWAH 70, tulis \"❌ TIDAK LULUS SCREENING (REJECT)\".\n10. \"summary_evaluation\": Tulis ringkasan evaluasi maksimal 3 kalimat dalam Bahasa Indonesia yang menjelaskan alasan pemberian nilai dan kecocokan kandidat terhadap posisi CS Team Lead. Jangan menebak data yang tidak ada.\n\nSekarang, lakukan analisis mendalam pada teks CV berikut ini:\n\n{{ $json.clean_text }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        432,
+        -896
+      ],
+      "id": "160cacc4-7a7c-43ca-9352-cfdcb07d6c59",
+      "name": "Basic LLM Chain1"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -208,
+        -896
+      ],
+      "id": "8b65be23-ace4-44fc-9f94-9fb3ae8e01ef",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "let html = $json.body || $json.data || $json.html || \"\";\n\n// 1. Remove scripts, styles, metadata\nhtml = html\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<meta[\\s\\S]*?>/gi, '')\n  .replace(/<head[\\s\\S]*?<\\/head>/gi, '');\n\n// 2. Convert <li> to dash bullet text\nhtml = html\n  .replace(/<li[^>]*>/gi, '\\n- ')\n  .replace(/<\\/li>/gi, '');\n\n// 3. Convert paragraph & breaks to newline\nhtml = html\n  .replace(/<\\/p>/gi, '\\n')\n  .replace(/<br\\s*\\/?>/gi, '\\n')\n  .replace(/<\\/div>/gi, '\\n');\n\n// 4. Remove all other HTML tags\nhtml = html.replace(/<[^>]+>/g, ' ');\n\n// 5. Remove page numbers often found in PDF → HTML\nhtml = html.replace(/Page \\d+ of \\d+/gi, '');\nhtml = html.replace(/\\bPage\\s*\\d+\\b/gi, '');\nhtml = html.replace(/^\\s*\\d+\\s*$/gm, ''); // single-number lines\n\n// 6. Remove repeated header/footer lines (common in PDFs)\nhtml = html.replace(/Curriculum Vitae|Resume|CV/gi, (m) => `\\n${m}\\n`); \nhtml = html.replace(/©.*\\n/gi, '');\nhtml = html.replace(/All rights reserved.*/gi, '');\n\n// 7. Decode HTML entities\nhtml = html\n  .replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"')\n  .replace(/&#39;/g, \"'\");\n\n// 8. Normalize whitespace & line breaks\nhtml = html\n  .replace(/\\n\\s*\\n\\s*\\n+/g, '\\n\\n')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/\\s+\\n/g, '\\n')\n  .replace(/\\n\\s+/g, '\\n')\n  .trim();\n\nreturn [{\n  json: {\n    clean_text: html\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        -896
+      ],
+      "id": "105e0db1-9d70-491e-a2f5-d50f786b80eb",
+      "name": "Clean HTML2"
+    },
+    {
+      "parameters": {
+        "content": "## Automated ATS Screening CV - CS Team Lead Section ##\n",
+        "height": 464,
+        "width": 1680,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -1040
+      ],
+      "id": "f38cd40c-c36d-46ba-b7ba-9d7a5a6c5949",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "chatId": "7384618846",
+        "text": "={{ $json.formattedMessage }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        -896
+      ],
+      "id": "8ebee45f-dfb0-49f2-a2d7-064162c4ab63",
+      "name": "Kirim Hasil Screening",
+      "webhookId": "093814b1-ecea-458f-b281-dace28cc8d22",
+      "credentials": {
+        "telegramApi": {
+          "id": "P1OiT6WXnQveBqIY",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "for (const item of $input.all()) {\n  const aiData = item.json;\n  \n  const csSkills = aiData.cs_keywords && aiData.cs_keywords.length > 0 ? aiData.cs_keywords.join(', ') : 'Tidak ditemukan';\n  const leadSkills = aiData.leadership_keywords && aiData.leadership_keywords.length > 0 ? aiData.leadership_keywords.join(', ') : 'Tidak ditemukan';\n\n  item.json.formattedMessage = `👤 HASIL AUTOMATED SCREENING CV\n🏢 Konteks: IT Training & Consultancy Center\n🎯 Fokus Posisi: CS Team Lead\n\n━━━━━━━━━━━━━━━━━━━━\n\n🆔 DATA KANDIDAT\n• Nama Pelamar: ${aiData.candidate_name || 'Tidak Diketahui'}\n• Keahlian CS & Komunikasi: ${csSkills}\n• Pengalaman Kepemimpinan: ${leadSkills}\n\n📂 KATEGORI SPESIALISASI\n• Bidang Terkait: ${aiData.category_match || 'General Administration'}\n\n📊 MATRIKS PENILAIAN KOMPETENSI\n• 🛠️ Skor Teknis CS: ${aiData.tech_score_percent || 0}% / 60%\n• 🎓 Skor Kepemimpinan: ${aiData.leadership_score_percent || 0}% / 40%\n🧮 TOTAL SKOR KELAYAKAN: ${aiData.total_score_percent || 0}% (Passing Grade: 70%)\n\n🚨 KESIMPULAN & STATUS:\n${aiData.screening_status || '❌ TIDAK LULUS SCREENING (REJECT)'}\n\n📝 Catatan Evaluasi AI:\n${aiData.summary_evaluation || 'Tidak ada catatan evaluasi.'}`;\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -896
+      ],
+      "id": "bf17f9df-96d5-4b29-abb5-73be554af579",
+      "name": "Format Output Telegram"
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Cari File').item.json.id }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1HKuVcml0jh2FZ1oKQPdTXS9yq_68bVUT",
+          "mode": "list",
+          "cachedResultName": "CV Terproses",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1HKuVcml0jh2FZ1oKQPdTXS9yq_68bVUT"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1296,
+        -896
+      ],
+      "id": "ccddffc7-fa61-4b31-9ce7-04c013bcfb38",
+      "name": "Memindahkan File",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "mZJe4uWZzbW5bMvO",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "'1mnG19jflwdhbF3wAwdHcHMAac0_7b8l2a9aABH1ZgzQyOJu3gljIyWj3KAx0XzW9R3v4RILb' in parents and trashed = false",
+        "filter": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -48,
+        -896
+      ],
+      "id": "dae0fd01-7425-4512-8544-b86a97d5d1c1",
+      "name": "Cari File",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "mZJe4uWZzbW5bMvO",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -752
+      ],
+      "id": "266454ec-0643-422b-900d-d277e6c7f4e5",
+      "name": "Groq Chat Modell",
+      "credentials": {
+        "groqApi": {
+          "id": "riYxyt9xKCIPNdao",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Ambil teks mentah dari Gemini\nconst rawText = $json.text;\n\n// 2. Temukan string JSON di dalam ```json ... ```\nconst jsonMatch = rawText.match(/\\{([\\s\\S]*)\\}/);\n\n// 3. Cek jika JSON ditemukan\nif (!jsonMatch || !jsonMatch[0]) {\n  throw new Error(\"Tidak dapat menemukan JSON dalam output AI.\");\n}\n\nconst jsonString = jsonMatch[0];\n\n// 4. Ubah string menjadi objek JSON yang sesungguhnya\ntry {\n  const jsonData = JSON.parse(jsonString);\n  // Kembalikan objek JSON agar node berikutnya bisa pakai\n  return [{ json: jsonData }];\n} catch (error) {\n  throw new Error(\"Gagal mem-parsing JSON: \" + error.message);\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -896
+      ],
+      "id": "1d6f48e3-25df-46b9-86c4-4e3b9d614113",
+      "name": "Parse JSON dari AI"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "PDFco Api1": {
+      "main": [
+        [
+          {
+            "node": "Clean HTML2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain1": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON dari AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Cari File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean HTML2": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kirim Hasil Screening": {
+      "main": [
+        [
+          {
+            "node": "Memindahkan File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Output Telegram": {
+      "main": [
+        [
+          {
+            "node": "Kirim Hasil Screening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari File": {
+      "main": [
+        [
+          {
+            "node": "PDFco Api1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Modell": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON dari AI": {
+      "main": [
+        [
+          {
+            "node": "Format Output Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "26b47a40-9318-4f3d-a67e-2fbbd835670d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0e0883fcb7db44bacf7624c8ba78f9b58245f03b5ea4bcd171227b49b69a8303"
+  },
+  "id": "NOwAFots38Qyu53o",
+  "tags": []
+}
